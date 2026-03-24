@@ -135,6 +135,35 @@ MODEL_CONTEXT_WINDOWS = {
 }
 DEFAULT_CONTEXT_WINDOW = 200_000
 
+DEFAULT_LOCALE = "en"
+LOCALES = {
+    "en": {
+        "session": "Session",
+        "weekly": "Weekly",
+        "context": "Context",
+        "extra": "Extra",
+        "opus": "Opus",
+        "sonnet": "Sonnet",
+        "s": "S",
+        "w": "W",
+        "c": "C",
+        "o": "O",
+    },
+    "pt-br": {
+        "session": "Sessão",
+        "weekly": "Semanal",
+        "context": "Contexto",
+        "extra": "Extra",
+        "opus": "Opus",
+        "sonnet": "Sonnet",
+        "s": "S",
+        "w": "Sem",
+        "c": "Ctx",
+        "o": "O",
+    },
+}
+LOCALE_NAMES = {"en": "English", "pt-br": "Português (BR)"}
+
 _cached_terminal_width = None
 
 def _detect_terminal_width():
@@ -630,6 +659,7 @@ def load_config():
     data.setdefault("layout", DEFAULT_LAYOUT)
     data.setdefault("context_format", "percent")
     data.setdefault("extra_display", "auto")
+    data.setdefault("locale", DEFAULT_LOCALE)
     show = data.get("show", {})
     for key, default in DEFAULT_SHOW.items():
         show.setdefault(key, default)
@@ -1312,6 +1342,11 @@ def bar_colour(pct, theme):
     if pct >= 50:
         return theme["mid"]
     return theme["low"]
+
+
+def _section_emoji(pct, normal, danger="💀", threshold=89):
+    """Return danger emoji when pct >= threshold, else the normal emoji."""
+    return danger if pct >= threshold else normal
 
 
 def _fmt_tokens(n):
@@ -2011,6 +2046,7 @@ def build_status_line(usage, plan, config=None, stdin_ctx=None):
     bw = BAR_SIZES.get(bar_size, BAR_SIZES[DEFAULT_BAR_SIZE])
     bstyle = config.get("bar_style", DEFAULT_BAR_STYLE)
     layout = config.get("layout", DEFAULT_LAYOUT)
+    _t = LOCALES.get(config.get("locale", DEFAULT_LOCALE), LOCALES[DEFAULT_LOCALE])
 
     # Terminal width clamping — shrink bars proportionally when the viewport
     # is narrower than the full rendered line.  _detect_terminal_width tries
@@ -2054,7 +2090,7 @@ def build_status_line(usage, plan, config=None, stdin_ctx=None):
             pace = _calc_pace_pct(five.get("resets_at"), 18000)
             pace_str = f" ({pace:.0f}%)" if pace is not None else ""
             if layout == "compact":
-                parts.append(f"S {bar} {pct:.0f}%{pace_str}{reset_str}")
+                parts.append(f"{_t['s']} {bar} {pct:.0f}%{pace_str}{reset_str}")
             elif layout == "minimal":
                 parts.append(f"{bar} {pct:.0f}%{pace_str}{reset_str}")
             elif layout == "percent-first":
@@ -2063,7 +2099,7 @@ def build_status_line(usage, plan, config=None, stdin_ctx=None):
                 # Load history once for sparkline, runway, and smart messages
                 history = _read_history() if show.get("sparkline", True) or show.get("runway", True) or show.get("status_message", True) else []
                 # Smart status message replaces "Session" label
-                label = "Session"
+                label = _t["session"]
                 if show.get("status_message", True):
                     velocity = _compute_velocity(history)
                     msg, _ = _get_status_message(pct, velocity)
@@ -2083,17 +2119,17 @@ def build_status_line(usage, plan, config=None, stdin_ctx=None):
                 # Separate timer from runway/sparkline with · when both present
                 if reset_str and (runway_str or spark_str):
                     reset_str = f" \u00b7{reset}"
-                parts.append(f"{label} {bar} {pct:.0f}%{pace_str}{spark_str}{runway_str}{reset_str}")
+                parts.append(f"{_section_emoji(pct, '⏱')} {label} {bar} {pct:.0f}%{pace_str}{spark_str}{runway_str}{reset_str}")
         else:
             bar = make_bar(0, theme, plain=bar_plain, width=bw, bar_style=bstyle)
             if layout == "compact":
-                parts.append(f"S {bar} 0%")
+                parts.append(f"{_t['s']} {bar} 0%")
             elif layout == "minimal":
                 parts.append(f"{bar} 0%")
             elif layout == "percent-first":
                 parts.append(f"0% {bar}")
             else:
-                parts.append(f"Session {bar} 0%")
+                parts.append(f"⏱ {_t['session']} {bar} 0%")  # 0% never triggers skull
 
     # Weekly Limit (7-day all models)
     if show.get("weekly", True):
@@ -2116,13 +2152,13 @@ def build_status_line(usage, plan, config=None, stdin_ctx=None):
             pace = _calc_pace_pct(seven.get("resets_at"), 604800)
             pace_str = f" ({pace:.0f}%)" if pace is not None else ""
             if layout == "compact":
-                parts.append(f"W {bar} {pct:.0f}%{pace_str}{weekly_reset_str}")
+                parts.append(f"{_t['w']} {bar} {pct:.0f}%{pace_str}{weekly_reset_str}")
             elif layout == "minimal":
                 parts.append(f"{bar} {pct:.0f}%{pace_str}{weekly_reset_str}")
             elif layout == "percent-first":
                 parts.append(f"{pct:.0f}%{pace_str} {bar}{weekly_reset_str}")
             else:
-                parts.append(f"Weekly {bar} {pct:.0f}%{pace_str}{weekly_reset_str}")
+                parts.append(f"{_section_emoji(pct, '📅')} {_t['weekly']} {bar} {pct:.0f}%{pace_str}{weekly_reset_str}")
 
     # Opus weekly limit (separate per-model cap)
     if show.get("opus", True):
@@ -2131,13 +2167,13 @@ def build_status_line(usage, plan, config=None, stdin_ctx=None):
             pct = opus.get("utilization") or 0
             bar = make_bar(pct, theme, plain=bar_plain, width=bw, bar_style=bstyle)
             if layout == "compact":
-                parts.append(f"O {bar} {pct:.0f}%")
+                parts.append(f"{_t['o']} {bar} {pct:.0f}%")
             elif layout == "minimal":
                 parts.append(f"{bar} {pct:.0f}%")
             elif layout == "percent-first":
                 parts.append(f"{pct:.0f}% {bar}")
             else:
-                parts.append(f"Opus {bar} {pct:.0f}%")
+                parts.append(f"{_t['opus']} {bar} {pct:.0f}%")
 
     # Sonnet weekly limit (separate per-model cap)
     if show.get("sonnet", True):
@@ -2148,13 +2184,13 @@ def build_status_line(usage, plan, config=None, stdin_ctx=None):
             pace = _calc_pace_pct(sonnet.get("resets_at"), 604800)
             pace_str = f" ({pace:.0f}%)" if pace is not None else ""
             if layout == "compact":
-                parts.append(f"S {bar} {pct:.0f}%{pace_str}")
+                parts.append(f"{_t['s']} {bar} {pct:.0f}%{pace_str}")
             elif layout == "minimal":
                 parts.append(f"{bar} {pct:.0f}%{pace_str}")
             elif layout == "percent-first":
                 parts.append(f"{pct:.0f}%{pace_str} {bar}")
             else:
-                parts.append(f"Sonnet {bar} {pct:.0f}%{pace_str}")
+                parts.append(f"{_t['sonnet']} {bar} {pct:.0f}%{pace_str}")
 
     # Extra usage (bonus/gifted credits)
     # Auto-shows when credits are gifted, unless user explicitly hid it
@@ -2177,7 +2213,7 @@ def build_status_line(usage, plan, config=None, stdin_ctx=None):
                 elif layout == "minimal":
                     parts.append(f"{currency}{used:.2f}")
                 else:
-                    parts.append(f"Extra {currency}{used:.2f}")
+                    parts.append(f"{_t['extra']} {currency}{used:.2f}")
             else:
                 bar = make_bar(pct, theme, plain=bar_plain, width=bw, bar_style=bstyle)
                 if layout == "compact":
@@ -2187,13 +2223,13 @@ def build_status_line(usage, plan, config=None, stdin_ctx=None):
                 elif layout == "percent-first":
                     parts.append(f"{currency}{used:.2f} {bar}")
                 else:
-                    parts.append(f"Extra {bar} {currency}{used:.2f}/{currency}{limit:.2f}")
+                    parts.append(f"{_t['extra']} {bar} {currency}{used:.2f}/{currency}{limit:.2f}")
         elif extra_enabled_by_user:
             bar = make_bar(0, theme, plain=bar_plain, bar_style=bstyle)
             if layout == "minimal":
                 parts.append(f"{bar} none")
             else:
-                parts.append(f"Extra {bar} none")
+                parts.append(f"{_t['extra']} {bar} none")
 
     # Context window usage from stdin context
     if stdin_ctx and show.get("context", True):
@@ -2219,13 +2255,13 @@ def build_status_line(usage, plan, config=None, stdin_ctx=None):
                 label = f"{ctx_pct:.0f}%"
 
             if layout == "compact":
-                parts.append(f"C {ctx_bar} {label}")
+                parts.append(f"{_t['c']} {ctx_bar} {label}")
             elif layout == "minimal":
                 parts.append(f"{ctx_bar} {label}")
             elif layout == "percent-first":
                 parts.append(f"{label} {ctx_bar}")
             else:
-                parts.append(f"Context {ctx_bar} {label}")
+                parts.append(f"{_section_emoji(ctx_pct, '🧠')} {_t['context']} {ctx_bar} {label}")
 
     # Plan name (hidden in minimal layout)
     if layout != "minimal" and show.get("plan", True) and plan:
@@ -2262,25 +2298,70 @@ def build_status_line(usage, plan, config=None, stdin_ctx=None):
         if wt_branch:
             parts.append(wt_branch)
 
-    line = " | ".join(parts)
+    # Responsive wrapping: distribute parts across rows that fit terminal width
+    SEP = " | "
+    SEP_LEN = 3
+    try:
+        wrap_width = effective_width
+    except Exception:
+        try:
+            _mw = config.get("max_width", DEFAULT_MAX_WIDTH_PCT)
+            if not (isinstance(_mw, int) and 20 <= _mw <= 100):
+                _mw = DEFAULT_MAX_WIDTH_PCT
+            _tw = shutil.get_terminal_size((120, 24)).columns
+            wrap_width = (_tw * _mw) // 100
+        except Exception:
+            wrap_width = 80
 
-    # Animation: on = rainbow always moving, off = static theme colours
-    if use_rainbow:
-        line = rainbow_colorize(line, color_all=False, shimmer=animate)
-    else:
-        text_color_code = resolve_text_color(config)
-        if text_color_code:
-            line = apply_text_color(line, text_color_code)
+    def _plen(s):
+        n, i = 0, 0
+        while i < len(s):
+            if s[i] == "\033":
+                j = i + 1
+                while j < len(s) and j < i + 25 and s[j] not in "ABCDEFGHJKSTfmnsulh":
+                    j += 1
+                i = j + 1 if j < len(s) else j
+            else:
+                n += 1
+                i += 1
+        return n
 
+    rows_parts = []
+    current_row = []
+    current_width = 0
+    for part in parts:
+        plen = _plen(part)
+        needed = (SEP_LEN + plen) if current_row else plen
+        if current_row and current_width + needed > wrap_width:
+            rows_parts.append(current_row)
+            current_row = [part]
+            current_width = plen
+        else:
+            current_row.append(part)
+            current_width += needed
+    if current_row:
+        rows_parts.append(current_row)
+
+    def _colorize(row_line):
+        if use_rainbow:
+            return rainbow_colorize(row_line, color_all=False, shimmer=animate)
+        tc = resolve_text_color(config)
+        if tc:
+            return apply_text_color(row_line, tc)
+        return row_line
+
+    line = "\n".join(_colorize(SEP.join(row)) for row in rows_parts)
     return line
 
 
 def _truncate_line(line, config):
-    """Clip visible characters to effective terminal width.
+    """Clip visible characters to effective terminal width per row.
 
-    Applied as the very last step before output so the line never spills
-    into Claude Code's side notification area or wraps to the next line.
+    Handles multi-line output (rows separated by \\n) by truncating each
+    row independently so no row spills into Claude Code's notification area.
     """
+    if "\n" in line:
+        return "\n".join(_truncate_line(row, config) for row in line.split("\n"))
     try:
         term_width = _detect_terminal_width() or shutil.get_terminal_size((120, 24)).columns
         max_width_pct = config.get("max_width", DEFAULT_MAX_WIDTH_PCT)
@@ -2552,6 +2633,24 @@ def cmd_hide(parts_str):
             config["extra_hidden"] = True
     save_config(config)
     utf8_print(f"Disabled: {', '.join(parts)}")
+
+
+def cmd_set_locale(lang):
+    """Set the display language for status line labels."""
+    lang = lang.lower().strip()
+    if lang not in LOCALES:
+        utf8_print(f"Unknown locale: {_sanitize(lang)}")
+        utf8_print(f"Available: {', '.join(LOCALES.keys())}")
+        return
+    config = load_config()
+    config["locale"] = lang
+    save_config(config)
+    try:
+        os.remove(get_cache_path())
+    except OSError:
+        pass
+    name_str = LOCALE_NAMES.get(lang, lang)
+    utf8_print(f"Locale: {BOLD}{lang}{RESET}  ({name_str})")
 
 
 def cmd_preset(name):
@@ -3090,6 +3189,16 @@ def main():
             utf8_print("Usage: --clock-format <mode>\n")
             utf8_print("  12h  12-hour with am/pm: Fri 5pm (default)")
             utf8_print("  24h  24-hour: Fri 17:00")
+        return
+
+    if "--lang" in args:
+        idx = args.index("--lang")
+        if idx + 1 < len(args):
+            cmd_set_locale(args[idx + 1])
+        else:
+            utf8_print(f"Usage: --lang <locale>")
+            for k, v in LOCALE_NAMES.items():
+                utf8_print(f"  {BOLD}{k:<8}{RESET} {v}")
         return
 
     if "--stats" in args:
